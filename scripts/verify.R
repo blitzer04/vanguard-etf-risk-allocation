@@ -1,4 +1,4 @@
-verify <- function(res, prices) {
+verify <- function(res, prices, rates, rf) {
   equal <- function(a, b, tolerance = 1e-9) {
     stopifnot(isTRUE(all.equal(unname(a), unname(b), tolerance = tolerance)))
   }
@@ -15,7 +15,15 @@ verify <- function(res, prices) {
   sd <- sqrt(diag(s))
   equal(m, res$stats$mean)
   equal(sd, res$stats$sd)
-  equal((12 * m - 12 * rf_monthly) / sqrt(12 * diag(s)), res$stats$annual_sharpe)
+  calendar <- seq(price_months[2], by = "month", length.out = n + 1L)
+  discounts <- setNames(rates$TB3MS, rates$observation_date)[as.character(head(calendar, -1))]
+  settlement <- 100 - discounts * 91 / 360
+  implied <- (100 / settlement)^(as.numeric(diff(calendar)) / 91) - 1
+  equal(implied, rf)
+  excess <- r - matrix(implied, n, length(tickers))
+  average <- colSums(excess) / n
+  excess_sd <- sqrt(diag(crossprod(sweep(excess, 2, average))) / (n - 1))
+  equal(12 * average / sqrt(12 * excess_sd^2), res$stats$annual_sharpe)
   equal(pchisq((n - 1) * sd^2 / res$stats$sd_low^2, n - 1), rep(.975, 5))
   equal(pchisq((n - 1) * sd^2 / res$stats$sd_high^2, n - 1), rep(.025, 5))
   equal(cov2cor(s), res$correlation)

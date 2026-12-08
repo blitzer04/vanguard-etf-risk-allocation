@@ -1,7 +1,20 @@
 tickers <- c("VTI", "BND", "VEA", "VWO", "VIG")
 price_months <- seq(as.Date("2020-04-01"), as.Date("2026-11-01"), by = "month")
-rf_monthly <- 0.00333
 target_monthly <- 0.005
+
+monthly_bill_proxy <- function(rates, months) {
+  dates <- as.Date(paste0(months, "-01"))
+  if (!all(c("observation_date", "TB3MS") %in% names(rates))) stop("Expected a FRED TB3MS CSV")
+  if (!is.numeric(rates$TB3MS)) stop("TB3MS must contain numeric percentages")
+  keys <- as.character(rates$observation_date)
+  if (anyDuplicated(keys)) stop("Duplicate Treasury bill observation dates")
+  discount <- rates$TB3MS[match(as.character(dates), keys)] / 100
+  if (any(!is.finite(discount) | discount >= 360 / 91)) {
+    stop("Missing or invalid TB3MS rate for one or more return months")
+  }
+  days <- as.integer(as.Date(format(dates + 32, "%Y-%m-01")) - dates)
+  setNames(expm1(-log1p(-discount * 91 / 360) * days / 91), months)
+}
 
 monthly_returns <- function(data, months = price_months) {
   required <- c("month", "ticker", "adjusted_close")
@@ -48,9 +61,11 @@ minimum_variance <- function(mu, sigma, target = NULL, long_only = FALSE) {
   setNames(weights, names(mu))
 }
 
-analyze <- function(returns, rf = rf_monthly, target = target_monthly) {
+analyze <- function(returns, rf, target = target_monthly) {
   n <- nrow(returns)
   stopifnot(n >= 24L, all(is.finite(returns)), identical(colnames(returns), tickers))
+  stopifnot(identical(names(rf), rownames(returns)), all(is.finite(rf)))
+  excess <- sweep(returns, 1, rf, "-")
   mu <- colMeans(returns)
   sigma <- cov(returns)
   sd <- sqrt(diag(sigma))
@@ -60,7 +75,7 @@ analyze <- function(returns, rf = rf_monthly, target = target_monthly) {
                       mean_low = mu - margin, mean_high = mu + margin,
                       sd_low = sd * sqrt((n - 1) / qchisq(.975, n - 1)),
                       sd_high = sd * sqrt((n - 1) / qchisq(.025, n - 1)),
-                      annual_sharpe = sqrt(12) * (mu - rf) / sd,
+                      annual_sharpe = sqrt(12) * colMeans(excess) / apply(excess, 2, stats::sd),
                       var_1 = -100000 * qnorm(.01, mu, sd),
                       var_5 = -100000 * qnorm(.05, mu, sd))
   weights <- cbind(Shorts = minimum_variance(mu, sigma, target),

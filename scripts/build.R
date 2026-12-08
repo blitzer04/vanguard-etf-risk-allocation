@@ -1,19 +1,26 @@
 source("R/analysis.R")
 
 args <- commandArgs(TRUE)
-if (length(args) != 2L) stop("Usage: Rscript scripts/build.R <input.csv|--synthetic> <output>")
-synthetic <- args[1] == "--synthetic"
-out <- normalizePath(args[2], mustWork = FALSE)
+synthetic <- identical(args[1], "--synthetic")
+expected_args <- if (synthetic) 2L else 3L
+if (length(args) != expected_args) {
+  stop("Usage: Rscript scripts/build.R <prices.csv> <TB3MS.csv> <output> or --synthetic <output>")
+}
+out <- normalizePath(tail(args, 1), mustWork = FALSE)
 if (file.exists(out)) stop("Choose a new output directory")
 if (synthetic) {
   source("tests/test-analysis.R")
   prices <- fixture_prices()
+  rates <- fixture_rates()
 } else {
   prices <- read.csv(args[1], colClasses = c(month = "character", ticker = "character"))
+  rates <- read.csv(args[2], na.strings = c("", "NA", "."))
 }
-res <- analyze(monthly_returns(prices))
+returns <- monthly_returns(prices)
+rf <- monthly_bill_proxy(rates, rownames(returns))
+res <- analyze(returns, rf)
 source("scripts/verify.R")
-verify(res, prices)
+verify(res, prices, rates, rf)
 
 figdir <- file.path(out, "docs", "figures")
 paperdir <- file.path(out, "paper")
@@ -24,6 +31,12 @@ for (name in c("stats", "correlation", "weights", "risk", "trailing")) {
   write.csv(res[[name]], file.path(tables, paste0(name, ".csv")),
             row.names = name %in% c("weights", "correlation"))
 }
+write.csv(data.frame(n = nrow(returns), first_month = rownames(returns)[1],
+                     last_month = tail(rownames(returns), 1),
+                     mean_monthly_rf = mean(rf),
+                     gross_shorts = res$gross[1], gross_long = res$gross[2],
+                     sd_shorts = res$portfolio_sd[1], sd_long = res$portfolio_sd[2]),
+          file.path(tables, "summary.csv"), row.names = FALSE)
 
 library(ggplot2)
 theme_set(theme_minimal(base_size = 13) +
@@ -69,6 +82,8 @@ plain <- vapply(seq_along(tickers), function(i) {
 }, "")
 plain <- c(paste0(nrow(res$returns), " monthly returns: ",
                   rownames(res$returns)[1], " through ", tail(rownames(res$returns), 1), "."),
+           paste0("Mean monthly Treasury bill proxy: ", formatC(100 * mean(rf), digits = 3,
+                                                               format = "f"), "%."),
            plain,
            paste0("Gross exposure: ", fmt(100 * res$gross[1]), "% shorts allowed; ",
                   fmt(100 * res$gross[2]), "% long only."),
@@ -80,9 +95,13 @@ labels <- c("Monthly sample means and standard deviations.",
             "Pairwise Pearson correlations on a common monthly sample.",
             "Shorts-allowed and long-only weights under the same equality target.")
 images <- paste0("![", labels, "](docs/figures/", figs, ".png)")
-readme <- c(readLines("README.md"), "", "## Results at a glance", "",
-            paste0("- ", plain), "", as.vector(rbind(images, "", labels, "")),
-            "[Read the report (PDF)](paper/report.pdf)")
+intro <- readLines("README.md")
+start <- match("## Results at a glance", intro, nomatch = length(intro) + 1L)
+intro <- intro[seq_len(start - 1L)]
+while (length(intro) && !nzchar(tail(intro, 1))) intro <- head(intro, -1L)
+readme <- c(intro, "", "## Results at a glance", "",
+            if (synthetic) c("**Synthetic demonstration. These are not historical ETF results.**", ""),
+            paste0("- ", plain), "", head(as.vector(rbind(images, "", labels, "")), -1L))
 writeLines(readme, file.path(out, "README.md"))
 
 body <- c("---", "title: Vanguard ETF Risk and Allocation", "author: Alex Lin", "---", "",

@@ -21,8 +21,18 @@ rows = [
     f'SD {float(r["sd"]) * 100:.2f}%; annual Sharpe {float(r["annual_sharpe"]):.2f}.'
     for r in stats
 ]
-reference = (tables / "headline.txt").read_text().splitlines()
-assert rows == reference[1:6], "Headline means, SD or Sharpe disagree with CSV"
+with (tables / "summary.csv").open(newline="") as f:
+    s, = csv.DictReader(f)
+reference = [
+    f'{s["n"]} monthly returns: {s["first_month"]} through {s["last_month"]}.',
+    f'Mean monthly Treasury bill proxy: {float(s["mean_monthly_rf"]) * 100:.3f}%.',
+    *rows,
+    f'Gross exposure: {float(s["gross_shorts"]) * 100:.2f}% shorts allowed; '
+    f'{float(s["gross_long"]) * 100:.2f}% long only.',
+    f'Monthly portfolio SD: {float(s["sd_shorts"]) * 100:.2f}% shorts allowed; '
+    f'{float(s["sd_long"]) * 100:.2f}% long only.',
+]
+assert reference == (tables / "headline.txt").read_text().splitlines()
 pdf = normalized(" ".join(page.extract_text() for page in PdfReader(out / "paper/report.pdf").pages))
 readme = normalized((out / "README.md").read_text())
 for line in reference:

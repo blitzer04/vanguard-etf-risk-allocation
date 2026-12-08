@@ -4,6 +4,10 @@ Supply a CSV with columns \`month,ticker,adjusted_close\` (month as YYYY-MM, tic
 
 The project archive has no ETF price CSV. \`scripts/fetch.R\` uses \`quantmod::getSymbols(src = "yahoo")\`, then selects the last trading day's adjusted close in each calendar month. It rejects incomplete data and does not require an Alpha Vantage key. Use Yahoo Finance only as its [terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) permit; if unavailable, use the CSV import above. Set a non-sensitive \`DATA_SOURCE_LABEL\` (for example, "Yahoo Finance via quantmod") for generated output. Independently confirm permission before releasing derived results. Do not publish raw prices or private snapshots.
 
+For the risk-free proxy, download [FRED TB3MS](https://fred.stlouisfed.org/series/TB3MS), the Federal Reserve Board's monthly three-month Treasury bill secondary market rate on a discount basis. Keep the CSV with columns `observation_date,TB3MS` in `data/local/`; each return month from May 2020 to November 2026 needs a nonmissing rate. The analysis converts the annual discount quote to a monthly investment-return equivalent using a 91-day bill, a 360-day discount convention, and actual calendar days per month. The monthly average is used for ex post comparison, not presented as a return earned or a rate available at the beginning of the month.
+
+The published outputs contain only analysis summaries and figures, not the price or FRED inputs. Run the fetch script yourself only under Yahoo's terms or use a properly licensed CSV.
+
 ## Source checks from this VM
 
 | Source | Result | Access and terms |

@@ -1,0 +1,9 @@
+79 monthly returns: 2020-05 through 2026-11.
+Mean monthly Treasury bill proxy: 0.255%.
+VTI: mean 1.37%; SD 4.48%; annual Sharpe 0.86.
+BND: mean 0.01%; SD 1.70%; annual Sharpe -0.50.
+VEA: mean 1.15%; SD 4.57%; annual Sharpe 0.67.
+VWO: mean 0.85%; SD 4.23%; annual Sharpe 0.49.
+VIG: mean 1.20%; SD 3.89%; annual Sharpe 0.84.
+Gross exposure: 171.16% shorts allowed; 100.00% long only.
+Monthly portfolio SD: 2.23% shorts allowed; 2.33% long only.

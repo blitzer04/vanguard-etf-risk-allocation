@@ -11,6 +11,11 @@ fixture_prices <- function() {
              adjusted_close = as.vector(prices))
 }
 
+fixture_rates <- function() {
+  data.frame(observation_date = price_months[-1],
+             TB3MS = seq(.25, 5.25, length.out = length(price_months) - 1))
+}
+
 if (sys.nframe() == 0L) {
   source("scripts/fetch.R")
   quotes <- xts::xts(cbind(VTI.Close = c(200, 220, 230, 240),
@@ -30,7 +35,12 @@ if (sys.nframe() == 0L) {
   cat("Yahoo fetch fixture passed: retry, adjusted close, month-end selection and date bounds.\n")
   price <- fixture_prices()
   ret <- monthly_returns(price[nrow(price):1, ])
-  result <- analyze(ret)
+  rates <- fixture_rates()
+  rf <- monthly_bill_proxy(rates[nrow(rates):1, ], rownames(ret))
+  stopifnot(abs(rf[1] - (1 / (1 - .0025 * 91 / 360))^(31 / 91) + 1) < 1e-12,
+            inherits(try(monthly_bill_proxy(rates[-1, ], rownames(ret)), silent = TRUE),
+                     "try-error"))
+  result <- analyze(ret, rf)
   a <- result$stats
   stopifnot(nrow(ret) == 79L, rownames(ret)[1] == "2020-05",
             tail(rownames(ret), 1) == "2026-11",
@@ -49,13 +59,13 @@ if (sys.nframe() == 0L) {
             abs(sum(result$weights[, "Long_only"] * mu) - target_monthly) < 1e-12,
             abs(sum(result$risk$share) - 1) < 1e-12,
             isTRUE(all.equal(unname(a$annual_sharpe),
-                             unname((12 * mu - 12 * rf_monthly) / sqrt(12 * diag(s))))),
+                             unname(apply(ret - rf, 2, function(x) sqrt(12) * mean(x) / sd(x))))),
             isTRUE(all.equal(unname((78 * a$sd^2) / a$sd_low^2), rep(qchisq(.975, 78), 5))),
             result$trailing$month[1] == "2022-04",
             tail(result$trailing$month, 1) == "2026-11",
             abs(result$trailing$vti_bnd_correlation[1] -
                 cor(ret[1:24, "VTI"], ret[1:24, "BND"])) < 1e-12)
-  binding <- analyze(ret, target = .0118)$weights
+  binding <- analyze(ret, rf, target = .0118)$weights
   stopifnot(min(binding[, "Shorts"]) < 0,
             min(binding[, "Long_only"]) >= -1e-10,
             inherits(try(minimum_variance(mu, s, .02, TRUE), silent = TRUE), "try-error"))
